@@ -1,0 +1,228 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  habitflow-backend
+
+  Serverless backend for the HabitFlow application.
+
+Globals:
+  Function:
+    Timeout: 10
+    Runtime: nodejs20.x
+    MemorySize: 128
+    Environment:
+      Variables:
+        USERS_TABLE_NAME: !Ref UsersTable
+        HABITS_TABLE_NAME: !Ref HabitsTable
+        JWT_SECRET: !Ref JwtSecret
+
+Parameters:
+  UsersTableName:
+    Type: String
+    Default: HabitFlowUsers
+  HabitsTableName:
+    Type: String
+    Default: HabitFlowHabits
+  JwtSecret:
+    Type: String
+    NoEcho: true
+    Description: A long, random string for signing JWTs.
+    Default: "YOUR_SUPER_SECRET_JWT_KEY_CHANGE_THIS"
+
+Resources:
+  # --- DynamoDB Tables ---
+  UsersTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref UsersTableName
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: email
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: email-index
+          KeySchema:
+            - AttributeName: email
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+      BillingMode: PAY_PER_REQUEST
+
+  HabitsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Ref HabitsTableName
+      AttributeDefinitions:
+        - AttributeName: userId
+          AttributeType: S
+        - AttributeName: habitId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: userId
+          KeyType: HASH
+        - AttributeName: habitId
+          KeyType: RANGE
+      BillingMode: PAY_PER_REQUEST
+
+  # --- HTTP API Gateway ---
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowOrigins:
+          - "*" # For development; restrict this in production
+        AllowHeaders:
+          - Content-Type
+          - Authorization
+      Auth:
+        Authorizers:
+          LambdaAuthorizer:
+            FunctionArn: !GetAtt AuthorizeFunction.Arn
+            Identity:
+              Headers:
+                - Authorization
+            AuthorizerPayloadFormatVersion: "2.0"
+        DefaultAuthorizer: LambdaAuthorizer
+
+  # --- Lambda Functions ---
+  AuthorizeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: users.authorize
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTableName
+
+  SignupFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: users.signup
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /signup
+            Method: POST
+            ApiId: !Ref HttpApi
+            Auth:
+              Authorizer: NONE # This endpoint is public
+
+  LoginFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: users.login
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /login
+            Method: POST
+            ApiId: !Ref HttpApi
+            Auth:
+              Authorizer: NONE # This endpoint is public
+
+  GetProfileFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: users.getProfile
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref UsersTable
+        - DynamoDBReadPolicy:
+            TableName: !Ref HabitsTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /profile
+            Method: GET
+            ApiId: !Ref HttpApi
+
+  CreateHabitFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: habits.create
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HabitsTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /habits
+            Method: POST
+            ApiId: !Ref HttpApi
+
+  ListHabitsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: habits.list
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HabitsTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /habits
+            Method: GET
+            ApiId: !Ref HttpApi
+
+  UpdateHabitFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: habits.update
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HabitsTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /habits/{habitId}
+            Method: PUT
+            ApiId: !Ref HttpApi
+
+  DeleteHabitFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ./
+      Handler: habits.delete
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref HabitsTable
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /habits/{habitId}
+            Method: DELETE
+            ApiId: !Ref HttpApi
+
+Outputs:
+  ApiUrl:
+    Description: The URL for the API Gateway endpoint
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/"

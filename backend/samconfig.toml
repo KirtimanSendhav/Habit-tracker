@@ -1,0 +1,12 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "habitflow-backend"
+resolve_s3 = true
+s3_prefix = "habitflow-backend"
+region = "ap-south-1"
+profile = "AdministratorAccess-302263051936"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "UsersTableName=\"HabitFlowUsers\" HabitsTableName=\"HabitFlowHabits\""
+image_repositories = []

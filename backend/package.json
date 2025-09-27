@@ -1,0 +1,12 @@
+{
+  "name": "habitflow-backend",
+  "version": "1.0.0",
+  "description": "Serverless backend for the HabitFlow application using Node.js, Lambda, and DynamoDB.",
+  "dependencies": {
+    "aws-sdk": "^2.1585.0",
+    "bcryptjs": "^2.4.3",
+    "jsonwebtoken": "^9.0.2",
+    "uuid": "^9.0.1"
+  }
+}
+
